@@ -1,15 +1,11 @@
 from django.db import models
 
 
-class Joueur(models.Model):
-    nom = models.CharField(max_length=50)
-    pays = models.CharField(max_length=10)
-
 class Match(models.Model):
-    championnat = models.CharField(max_length=20)
+    championnat = models.ForeignKey('Evenement', on_delete=models.CASCADE)
     tour = models.CharField(max_length=6)
-    joueur_1 = models.ForeignKey('Joueur', on_delete=models.CASCADE, related_name='match_joueur_1')
-    joueur_2 = models.ForeignKey('Joueur', on_delete=models.CASCADE, related_name='match_joueur_2')
+    joueur_1 = models.JSONField()
+    joueur_2 = models.JSONField()
     resultat = models.JSONField()
 
 class Prono(models.Model):
@@ -35,3 +31,7 @@ class Ligue(models.Model):
     utilisateurs = models.ManyToManyField('Utilisateur')
     # à voir pour mdp
 
+class Evenement(models.Model):
+    id_evt = models.IntegerField()
+    nom = models.CharField(max_length=100)
+    date = models.DateField()

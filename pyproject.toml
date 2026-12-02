@@ -13,6 +13,7 @@ dependencies = [
     "django-environ>=0.14.0",
     "djangorestframework>=3.18.3",
     "psycopg[binary]>=3.3.9",
+    "requests>=2.34.2",
 ]
 
 [project.scripts]
