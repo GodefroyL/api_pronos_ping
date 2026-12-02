@@ -30,7 +30,7 @@ def liste_evt(annee: int) -> dict:
     return {"evenements": liste_evt}
 
 
-def matches(id_evt: int) -> dict:
+def rencontre(id_evt: int) -> dict:
     """
     Récupération des matchs d'un évenement passé en paramètre
     Voir https://api.tabletennisapi.com/endpoints/event-matches
@@ -44,10 +44,21 @@ def matches(id_evt: int) -> dict:
     else: 
         return {"error": f"Erreur lors de la récupération des matchs : {response.status_code}"}
 
+    matchs = []
     for match in liste_matches:
-        pass
+        if match.get('round') in ['final', 'semi_final', 'quarter_final', 'round_of_16']:
+            matchs.append(
+                {
+                'id_evenement': id_evt,
+                'tour': match.get('round'),
+                'discipline': match.get('discipline'),
+                'joueur_1': match.get('sides',{})[0].get('players'),
+                'joueur_2': match.get('sides',{})[1].get('players'),
+                'resultat': match.get('score'),
+                }
+            )
 
-    return {}
+    return {'matches': matchs}
 
 
 if __name__ == "__main__":
