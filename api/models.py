@@ -2,8 +2,9 @@ from django.db import models
 
 
 class Match(models.Model):
-    championnat = models.ForeignKey('Evenement', on_delete=models.CASCADE)
+    id_evenement = models.ForeignKey('Evenement', on_delete=models.CASCADE)
     tour = models.CharField(max_length=6)
+    discipline = models.CharField(max_length=2)
     joueur_1 = models.JSONField()
     joueur_2 = models.JSONField()
     resultat = models.JSONField()
@@ -32,6 +33,5 @@ class Ligue(models.Model):
     # à voir pour mdp
 
 class Evenement(models.Model):
-    id_evt = models.IntegerField()
     nom = models.CharField(max_length=100)
     date = models.DateField()
