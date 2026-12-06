@@ -24,14 +24,25 @@ def liste_evenements(annee: int) -> dict:
         return liste_evt
 
 # Récupération de la liste des évenements avec les champs id, nom et date
-    liste_evt_formalisee = [{"id": evt.get('id'), "nom": evt.get('name'), "date": evt.get('start_date')} for evt in liste_evt]
+    liste_evt_formalisee = [{"id": evt.get('id'), "nom": evt.get('name'), "date_debut": evt.get('start_date'), "date_fin": evt.get('end_date')} for evt in liste_evt]
     return {"evenements": liste_evt_formalisee}
 
 
-def rencontre(id_evt: str) -> dict:
+def rencontre(id_evt: str) -> dict[str, list[dict]]:
     """
     Récupération des matchs d'un évenement passé en paramètre.
     Voir https://api.tabletennisapi.com/endpoints/event-matches
+
+    Dictionnaire de sortie :
+    {rencontres: [{
+        'id_evenement': id de l'évenement (ex: ev_fzerq2xp),
+        'tour': tour joué (final, semi_final, quarter_final, round_of_16),
+        'discipline': MS ou WS (simple homme ou simple femme),
+        'joueur_1': {"nom": nom du joueur 1, "pays": pays du joueur 1},
+        'joueur_2': {"nom": nom du joueur 2, "pays": pays du joueur 2},
+        'resultat': {"joueur_1": score_joueur_1, "joueur_2": score_joueur_2},
+    }...]}
+
     """
     URL = f"https://api.tabletennisapi.com/v1/events/{id_evt}/matches"
 
@@ -44,21 +55,34 @@ def rencontre(id_evt: str) -> dict:
         if _analyse_match(match) != {}:
             rencontres.append(_analyse_match(match))
 
-    return {'matches': rencontres}
+    return {'rencontres': rencontres}
 
 
 def _analyse_match(match: dict) -> dict:
     """
     Analyse d'un match pour récupérer les informations nécessaires s'il est dans les tours de finales, demi-finales, quarts de finale ou huitièmes de finale.
+
+    Dictionnaire de sortie :
+    {
+        'id_evenement': match.get('id_evenement'),
+        'tour': match.get('round'),
+        'discipline': match.get('discipline'),
+        'joueur_1': joueur_1,
+        'joueur_2': joueur_2,
+        'resultat': resultat,
+    }
     """
-    if match.get('round') in ['final', 'semi_final', 'quarter_final', 'round_of_16']:
+    if match.get('round') in ['final', 'semi_final', 'quarter_final', 'round_of_16'] and match.get('discipline') in ['MS', 'WS']:
+        joueur_1, joueur_2 = _recuperer_joueurs(match)
+        resultat = _recuperer_resultat(match)
+
         return {
             'id_evenement': match.get('id_evenement'),
-            'tour': match.get('tour'),
+            'tour': match.get('round'),
             'discipline': match.get('discipline'),
-            'joueur_1': match.get('joueur_1'),
-            'joueur_2': match.get('joueur_2'),
-            'resultat': match.get('resultat'),
+            'joueur_1': joueur_1,
+            'joueur_2': joueur_2,
+            'resultat': resultat,
         }
     return {}
 
@@ -72,6 +96,22 @@ def _appel_api(url: str) -> dict:
         return response.json().get('data', [])
     else: 
         return {"error": f"Erreur lors de l'appel à l'API : {response.status_code}"}
+
+
+def _recuperer_joueurs(match: dict) -> list[dict[str,str]]:
+    """
+    Récupération des joueurs d'un match
+    """
+    joueurs = match.get('sides', [])
+    return [{
+        "nom": joueur.get('players', {}).get('name'),
+        "pays": joueur.get('players', {}).get('country')
+        } for joueur in joueurs]
+
+
+def _recuperer_resultat(match: dict) -> dict[str,int]:
+    return {"joueur_1": match.get('score',{}).get('a',0), "joueur_2": match.get('score',{}).get('b',0)}
+
 
 if __name__ == "__main__":
     annee = 2026

@@ -33,5 +33,7 @@ class Ligue(models.Model):
     # à voir pour mdp
 
 class Evenement(models.Model):
+    id = models.CharField(max_length=20, primary_key=True)
     nom = models.CharField(max_length=100)
-    date = models.DateField()
+    date_debut = models.DateField()
+    date_fin = models.DateField()
