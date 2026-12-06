@@ -16,15 +16,23 @@ def liste_evenements(annee: int) -> dict:
     """
     Récupération des évenements d'une année passée en paramètre.
     Voir https://api.tabletennisapi.com/endpoints/events
+
+    Dictionnaire de sortie :
+    {evenements: [{
+        "id":,
+        "nom":,
+        "date_debut":,
+        "date_fin":
+    }...]}
     """
     URL = f"https://api.tabletennisapi.com/v1/events?from={annee}-01-01&to={annee}-12-31&tier=1"
 
     liste_evt = _appel_api(URL)
-    if "error" in liste_evt:
-        return liste_evt
+    if "error" in liste_evt: return liste_evt
 
 # Récupération de la liste des évenements avec les champs id, nom et date
     liste_evt_formalisee = [{"id": evt.get('id'), "nom": evt.get('name'), "date_debut": evt.get('start_date'), "date_fin": evt.get('end_date')} for evt in liste_evt]
+
     return {"evenements": liste_evt_formalisee}
 
 
@@ -35,25 +43,23 @@ def rencontre(id_evt: str) -> dict[str, list[dict]]:
 
     Dictionnaire de sortie :
     {rencontres: [{
-        'id_evenement': id de l'évenement (ex: ev_fzerq2xp),
+        'id_evenement': (ex: ev_fzerq2xp),
         'tour': tour joué (final, semi_final, quarter_final, round_of_16),
         'discipline': MS ou WS (simple homme ou simple femme),
-        'joueur_1': {"nom": nom du joueur 1, "pays": pays du joueur 1},
-        'joueur_2': {"nom": nom du joueur 2, "pays": pays du joueur 2},
-        'resultat': {"joueur_1": score_joueur_1, "joueur_2": score_joueur_2},
+        'joueur_1': {"nom", "pays"},
+        'joueur_2': {"nom", "pays"},
+        'resultat': {"joueur_1": (int), "joueur_2": (int)},
     }...]}
 
     """
     URL = f"https://api.tabletennisapi.com/v1/events/{id_evt}/matches"
 
     liste_rencontres = _appel_api(URL)
-    if "error" in liste_rencontres:
-        return liste_rencontres
+    if "error" in liste_rencontres: return liste_rencontres
 
     rencontres = []
     for match in liste_rencontres:
-        if _analyse_match(match) != {}:
-            rencontres.append(_analyse_match(match))
+        if _analyse_match(match) != {}: rencontres.append(_analyse_match(match))
 
     return {'rencontres': rencontres}
 
@@ -91,7 +97,7 @@ def _appel_api(url: str) -> dict:
     """
     Appel à l'api externe pour récupérer les données
     """
-    response = requests.get(url, headers=HEADERS)
+    response = requests.get(url, headers=HEADERS, timeout=30)
     if response.status_code == 200:
         return response.json().get('data', [])
     else: 
