@@ -2,8 +2,8 @@
 Fichier pour gérer les appels à l'api externe
 """
 
-import requests
 import environ
+import requests
 
 # Récupération fichier secret
 env = environ.Env()

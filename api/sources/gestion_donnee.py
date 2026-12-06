@@ -91,6 +91,11 @@ def maj_evenement() -> None:
         # Vérification si l'évenement existe déjà dans la base de données
         try:
             evenement_db = Evenement.objects.get(id=evenement.get('id'))
+        # Mise à jour de l'évenement dans la base de données
+            evenement_db.nom = evenement.get('nom')
+            evenement_db.date_debut = datetime.date.fromisoformat(evenement.get('date_debut'))
+            evenement_db.date_fin = datetime.date.fromisoformat(evenement.get('date_fin'))
+            evenement_db.save()
         except Evenement.DoesNotExist:
             # Création de l'évenement dans la base de données
             Evenement.objects.create(
@@ -130,7 +135,7 @@ def suppression_donnees_anterieures() -> None:
     """
     Suppression des données de l'année précédente pour ne garder que les données de la nouvelle saison.
     """
-    from api.models import Match, Prono, Utilisateur, Evenement
+    from api.models import Evenement, Match, Prono, Utilisateur
 
 # Suppression des évènements de l'année précédente
     Evenement.objects.all().delete()
