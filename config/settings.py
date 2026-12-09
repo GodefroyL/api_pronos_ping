@@ -47,9 +47,12 @@ INSTALLED_APPS = [
     'api',
 ]
 
+# Le modèle Utilisateur du projet est le modèle d'authentification de Django
+AUTH_USER_MODEL = 'api.Utilisateur'
+
 REST_FRAMEWORK = {
-    "DEFAULT_AUTHENTIFICATION_CLASSES": [
-        "rest_framework_simplejwt.authentification.JWTAuthentification",
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
     ],
     "DEFAULT_PERMISSION_CLASSES": [
         "rest_framework.permissions.IsAuthenticated",

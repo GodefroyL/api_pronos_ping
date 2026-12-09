@@ -29,12 +29,12 @@ def main() -> None:
         evenements = Evenement.objects.all()
 
         for evenement in evenements:
-            if evenement.date_debut <= datetime.date.fromisoformat(date_jour.get('date')) <= evenement.date_fin: maj_match(evenement.id)
+            if evenement.date_debut <= datetime.date.fromisoformat(date_jour.get('date','')) <= evenement.date_fin: maj_match(evenement.id)
 
-    elif date_jour.get('date')[-2:] == "01":  # Premier jour du mois
+    elif date_jour.get('date','')[-2:] == "01":  # Premier jour du mois
         maj_evenement()
     
-    elif date_jour.get('date')[-5:] == "12-20":
+    elif date_jour.get('date','')[-5:] == "12-20":
         nouvelle_saison()
 
 
@@ -83,7 +83,7 @@ def maj_evenement() -> None:
     """
     Mise à jour dans la base de données des évenements (à faire régulièrement car les lieux donc les noms des évènements peuvent êtres mis à jour).
     """
-    annee = recuperer_date().get('date')[:4]
+    annee = recuperer_date().get('date','')[:4]
     liste_evenements_formalisee = liste_evenements(annee=annee).get('evenements', [])
 
     from api.models import Evenement
@@ -113,7 +113,7 @@ def nouvelle_saison() -> None:
     from api.models import Evenement
 
 # Année de la nouvelle saison = année en cours + 1
-    annee = int(recuperer_date().get('date')[:4]) + 1
+    annee = int(recuperer_date().get('date','')[:4]) + 1
 
     if Evenement.objects.exists() and Evenement.objects.all()[0].date_debut.year == annee: return  # Si les évenements de la nouvelle saison existent déjà dans la base de données, on ne fait rien
 # Suppression des évenements de l'année précédente pour ne garder que les évenements de la nouvelle saison
