@@ -83,7 +83,7 @@ def _analyse_match(match: dict) -> dict:
         resultat = _recuperer_resultat(match)
 
         return {
-            'id_evenement': match.get('id_evenement'),
+            'id_evenement': match.get('event',{'id':'inconnue'}).get('id'),
             'tour': match.get('round'),
             'discipline': match.get('discipline'),
             'joueur_1': joueur_1,
@@ -110,8 +110,8 @@ def _recuperer_joueurs(match: dict) -> list[dict[str,str]]:
     """
     joueurs = match.get('sides', [])
     return [{
-        "nom": joueur.get('players', {}).get('name'),
-        "pays": joueur.get('players', {}).get('country')
+        "nom": joueur.get('name'),
+        "pays": joueur.get('country')
         } for joueur in joueurs]
 
 

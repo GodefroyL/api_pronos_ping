@@ -45,7 +45,7 @@ class Utilisateur(AbstractBaseUser, PermissionsMixin):
 
 class Match(models.Model):
     id_evenement = models.ForeignKey('Evenement', on_delete=models.CASCADE)
-    tour = models.CharField(max_length=6)
+    tour = models.CharField(max_length=15)
     discipline = models.CharField(max_length=2)
     joueur_1 = models.JSONField()
     joueur_2 = models.JSONField()

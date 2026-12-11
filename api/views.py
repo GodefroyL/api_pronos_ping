@@ -97,8 +97,7 @@ class RafraichirTokenView(TokenRefreshView):
 
     def post(self, requete, *args, **kwargs):
         reponse = super().post(requete, *args, **kwargs)
-        if reponse is not None and "access" in reponse.data:
-            reponse.data["token"] = reponse.data.pop("access")
+        if reponse is not None and "access" in reponse.data: reponse.data["token"] = reponse.data.pop("access") # type: ignore
         return reponse
 
 

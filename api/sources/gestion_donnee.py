@@ -29,7 +29,7 @@ def main() -> None:
         evenements = Evenement.objects.all()
 
         for evenement in evenements:
-            if evenement.date_debut <= datetime.date.fromisoformat(date_jour.get('date','')) <= evenement.date_fin: maj_match(evenement.id)
+            if evenement.date_debut <= datetime.date.fromisoformat(date_jour.get('date','')) <= evenement.date_fin: maj_match(evenement)
 
     elif date_jour.get('date','')[-2:] == "01":  # Premier jour du mois
         maj_evenement()
@@ -47,30 +47,29 @@ def recuperer_date():
     return {"date": date_complete, "jour": jour}
 
 
-def maj_match(id_evt: str) -> None:
+def maj_match(evenement) -> None:
     """
     Mise à jour dans la base de données des matchs d'un évenement passé en paramètre.
     """
-    liste_rencontres = rencontre(id_evt)
+    liste_rencontres = rencontre(evenement.id)
 
     if "error" in liste_rencontres: return
-    else: matchs = liste_rencontres.get('matches', [])
+    else: matchs = liste_rencontres.get('rencontres', [])
 
     for match in matchs:
         # Vérification si le match existe déjà dans la base de données
         from api.models import Match
         try:
-            match_db = Match.objects.get(id_evenement=match.get('id_evenement'), tour=match.get('tour'), discipline=match.get('discipline'), joueur_1=match.get('joueur_1'), joueur_2=match.get('joueur_2'))
+            match_db = Match.objects.get(id_evenement=evenement, tour=match.get('tour'), discipline=match.get('discipline'), joueur_1=match.get('joueur_1'), joueur_2=match.get('joueur_2'))
 
             # Mise à jour du match dans la base de données
-            match_db = Match.objects.get(id_evenement=match.get('id_evenement'), tour=match.get('tour'), discipline=match.get('discipline'), joueur_1=match.get('joueur_1'), joueur_2=match.get('joueur_2'))
             match_db.resultat = match.get('resultat')
             match_db.save()
 
         except Match.DoesNotExist:
             # Création du match dans la base de données
             Match.objects.create(
-                id_evenement=match.get('id_evenement'),
+                id_evenement=evenement,
                 tour=match.get('tour'),
                 discipline=match.get('discipline'),
                 joueur_1=match.get('joueur_1'),
