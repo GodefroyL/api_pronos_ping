@@ -26,7 +26,7 @@ class Utilisateur(AbstractBaseUser, PermissionsMixin):
     # password et last_login sont fournis par AbstractBaseUser
     pseudo = models.CharField(max_length=50, unique=True)
     mail = models.EmailField(unique=True)
-    pays = models.CharField(max_length=10)
+    pays = models.CharField(max_length=20)
     points_victoire = models.IntegerField(default=0)
     points_score = models.IntegerField(default=0)
     pronos = models.ManyToManyField('Prono')
