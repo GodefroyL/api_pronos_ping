@@ -1,7 +1,11 @@
+import datetime
+
 from django.test import TestCase
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from api.models import Evenement, Ligue, Match, Prono, Utilisateur
+from api.points import calculer_points
 
 
 class InscriptionTests(TestCase):
@@ -254,9 +258,10 @@ class PronosTests(TestCase):
         ligue.utilisateurs.add(utilisateur)
         reponse = self.client.get('/ligues', HTTP_AUTHORIZATION=f"Bearer {self.token}")
         self.assertEqual(reponse.status_code, 200)
-        self.assertEqual(reponse.data, [
-            {"id_ligue": ligue.pk, "nom": "Bureau", "utilisateurs": [utilisateur.id]},
-        ])
+        # La ligue Générale, ajoutée à l'inscription, est aussi présente
+        self.assertIn(
+            {"id_ligue": ligue.pk, "nom": "Bureau", "utilisateurs": [utilisateur.id]}, reponse.data
+        )
 
     def test_ligues_sans_token_refuse(self):
         self.assertEqual(self.client.get('/ligues').status_code, 401)
@@ -297,3 +302,50 @@ class GestionLiguesTests(TestCase):
         generale = Ligue.objects.get(nom="Générale")
         self.assertEqual(self._post(f'/ligues/{generale.pk}/quitter', self.a).status_code, 400)
         self.assertEqual(self.client.post('/ligues', {"nom": "Club"}, format='json').status_code, 401)
+
+
+class EvenementsEtPointsTests(TestCase):
+    def setUp(self):
+        self.utilisateur = Utilisateur.objects.create_user("alice", "alice@example.com", "x", pays="france")
+        self.evenement = Evenement.objects.create(
+            id="ev", nom="Smash", date_debut="2026-04-01", date_fin="2026-04-05")
+
+    def _prono(self, resultat, score=(4, 2)):
+        match = Match.objects.create(
+            id_evenement=self.evenement, tour="final", discipline="MS",
+            joueur_1={"nom": "A", "pays": "chn"}, joueur_2={"nom": "B", "pays": "fra"},
+            resultat={"joueur_1": resultat[0], "joueur_2": resultat[1]})
+        return Prono.objects.create(id_match=match, id_utilisateur=self.utilisateur,
+                                    score_joueur_1=score[0], score_joueur_2=score[1])
+
+    def test_liste_evenements(self):
+        reponse = APIClient().get('/evenements')
+        self.assertEqual(reponse.data, [{"id_evenement": "ev", "nom": "Smash",
+                                         "date_debut": "2026-04-01", "date_fin": "2026-04-05"}])
+
+    def test_bareme_applique_une_seule_fois(self):
+        self._prono((4, 2))               # exact : 1 + 3
+        self._prono((4, 1))               # un set d'écart : 1 + 1
+        self._prono((4, 0))               # deux sets d'écart : 1
+        self._prono((3, 4), score=(4, 3))  # mauvais vainqueur : 0
+        self.assertEqual(calculer_points(), 4)
+        self.assertEqual(calculer_points(), 0)
+        self.utilisateur.refresh_from_db()
+        self.assertEqual((self.utilisateur.points_victoire, self.utilisateur.points_score), (3, 4))
+
+    def test_score_partiel_non_note(self):
+        self._prono((3, 1))
+        self.assertEqual(calculer_points(), 0)
+
+    def test_prono_ferme_apres_le_debut(self):
+        client = APIClient()
+        client.force_authenticate(self.utilisateur)
+        match = self._prono((0, 0)).id_match
+        corps = [{"id_match": match.pk, "score_joueur_1": 4, "score_joueur_2": 1}]
+        for delai, code in ((1, 201), (-1, 400)):
+            match.date_heure_debut = timezone.now() + datetime.timedelta(hours=delai)
+            match.save()
+            self.assertEqual(client.post('/pronos', corps, format='json').status_code, code)
+        recu = client.get('/matchs').data[0]
+        self.assertEqual(recu["resultat"]["etat"], "en cours")
+        self.assertIsNotNone(recu["date_heure_debut"])

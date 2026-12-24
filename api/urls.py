@@ -8,6 +8,7 @@ urlpatterns = [
     path('auth/connexion/', view=views.connexion, name='connexion'),
     path('auth/refresh/', views.RafraichirTokenView.as_view(), name='rafraichir'),
     path('joueurs', views.joueurs, name='joueurs'),
+    path('evenements', views.evenements, name='evenements'),
     path('matchs', views.matchs, name='matchs'),
     path('utilisateurs', views.utilisateurs, name='utilisateurs'),
     path('ligues', views.ligues, name='ligues'),

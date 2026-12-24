@@ -2,6 +2,8 @@
 Fichier pour gérer les appels à l'api externe
 """
 
+import datetime
+
 import environ
 import requests
 
@@ -44,7 +46,7 @@ def rencontre(id_evt: str) -> dict[str, list[dict]]:
     Dictionnaire de sortie :
     {rencontres: [{
         'id_evenement': (ex: ev_fzerq2xp),
-        'tour': tour joué (final, semi_final, quarter_final, round_of_16),
+        'tour': tour joué (final, semi_final, quarter_final),
         'discipline': MS ou WS (simple homme ou simple femme),
         'joueur_1': {"nom", "pays"},
         'joueur_2': {"nom", "pays"},
@@ -66,7 +68,7 @@ def rencontre(id_evt: str) -> dict[str, list[dict]]:
 
 def _analyse_match(match: dict) -> dict:
     """
-    Analyse d'un match pour récupérer les informations nécessaires s'il est dans les tours de finales, demi-finales, quarts de finale ou huitièmes de finale.
+    Analyse d'un match pour récupérer les informations nécessaires s'il est dans les tours de finales, demi-finales ou quarts de finale.
 
     Dictionnaire de sortie :
     {
@@ -78,7 +80,7 @@ def _analyse_match(match: dict) -> dict:
         'resultat': resultat,
     }
     """
-    if match.get('round') in ['final', 'semi_final', 'quarter_final', 'round_of_16'] and match.get('discipline') in ['MS', 'WS']:
+    if match.get('round') in ['final', 'semi_final', 'quarter_final'] and match.get('discipline') in ['MS', 'WS']:
         joueur_1, joueur_2 = _recuperer_joueurs(match)
         resultat = _recuperer_resultat(match)
 
@@ -89,6 +91,7 @@ def _analyse_match(match: dict) -> dict:
             'joueur_1': joueur_1,
             'joueur_2': joueur_2,
             'resultat': resultat,
+            'date_heure_debut': _recuperer_debut(match),
         }
     return {}
 
@@ -116,7 +119,29 @@ def _recuperer_joueurs(match: dict) -> list[dict[str,str]]:
 
 
 def _recuperer_resultat(match: dict) -> dict[str,int]:
-    return {"joueur_1": match.get('score',{}).get('a',0), "joueur_2": match.get('score',{}).get('b',0)}
+    score = match.get('score') or {}  # peut être null pour un match à venir
+    return {"joueur_1": score.get('a') or 0, "joueur_2": score.get('b') or 0}
+
+
+# Noms possibles du champ (documentation non vérifiée) : garder le bon une fois connu
+CHAMPS_DEBUT = ('start_time', 'scheduled_at', 'start_at', 'starts_at', 'start_date', 'date')
+
+
+def _recuperer_debut(match: dict) -> datetime.datetime | None:
+    """Date et heure de début du match, ou None si l'API ne les donne pas.
+
+    Une date sans heure est ignorée. Sans fuseau, l'heure est supposée en UTC.
+    """
+    for champ in CHAMPS_DEBUT:
+        valeur = match.get(champ)
+        if not isinstance(valeur, str) or len(valeur) <= 10:
+            continue
+        try:
+            debut = datetime.datetime.fromisoformat(valeur)
+        except ValueError:
+            continue
+        return debut if debut.tzinfo else debut.replace(tzinfo=datetime.timezone.utc)
+    return None
 
 
 if __name__ == "__main__":

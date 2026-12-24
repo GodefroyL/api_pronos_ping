@@ -1,4 +1,5 @@
 from django.core.exceptions import ValidationError
+from django.utils import timezone
 from django.contrib.auth.password_validation import validate_password
 from rest_framework.response import Response
 from rest_framework.decorators import api_view, authentication_classes, permission_classes
@@ -6,7 +7,8 @@ from rest_framework.permissions import AllowAny
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenRefreshView
 
-from api.models import Ligue, Match, Prono, Utilisateur
+from api.models import Evenement, Ligue, Match, Prono, Utilisateur
+from api.points import SETS_GAGNANTS, points_du_prono
 
 
 def serializer_utilisateur(utilisateur):
@@ -136,7 +138,16 @@ def etat_match(resultat):
         return resultat["etat"]
     if not resultat.get("joueur_1") and not resultat.get("joueur_2"):
         return "prevu"
-    return "fini"
+    score = max(resultat.get("joueur_1") or 0, resultat.get("joueur_2") or 0)
+    return "fini" if score >= SETS_GAGNANTS else "en cours"
+
+
+def etat_actuel(match):
+    """Comme etat_match, mais un match dont l'heure de début est passée n'est plus « prevu »."""
+    etat = etat_match(match.resultat or {})
+    if etat == "prevu" and match.date_heure_debut and match.date_heure_debut <= timezone.now():
+        return "en cours"
+    return etat
 
 
 def index_joueurs():
@@ -174,12 +185,15 @@ def serializer_match(match, index_joueurs):
         "championnat": match.id_evenement.nom,
         "tour": match.tour,
         "sexe": "h" if match.discipline == "MS" else "f",
+        "joueur_1": match.joueur_1,
+        "joueur_2": match.joueur_2,
         "id_joueur_1": index_joueurs.get((match.joueur_1.get("nom"), match.joueur_1.get("pays"))),
         "id_joueur_2": index_joueurs.get((match.joueur_2.get("nom"), match.joueur_2.get("pays"))),
+        "date_heure_debut": match.date_heure_debut.isoformat() if match.date_heure_debut else None,
         "resultat": {
             "1": resultat.get("joueur_1"),
             "2": resultat.get("joueur_2"),
-            "etat": etat_match(resultat),
+            "etat": etat_actuel(match),
         },
     }
 
@@ -192,11 +206,27 @@ def matchs(requete):
     Filtre optionnel : ?id_evenement=<id> pour les matchs d'un seul évènement.
     """
     _, index = index_joueurs()
-    liste_matchs = Match.objects.select_related('id_evenement')
+    # Les 1/8 de finale ne sont pas proposés
+    liste_matchs = Match.objects.select_related('id_evenement').exclude(tour='round_of_16')
     id_evenement = requete.GET.get('id_evenement', None)
     if id_evenement is not None:
         liste_matchs = liste_matchs.filter(id_evenement=id_evenement)
     return Response([serializer_match(match, index) for match in liste_matchs])
+
+
+@api_view(['GET'])
+@permission_classes([AllowAny])
+def evenements(requete):
+    """Retour: [{id_evenement, nom, date_debut, date_fin}], du plus ancien au plus récent."""
+    return Response([
+        {
+            "id_evenement": e.pk,
+            "nom": e.nom,
+            "date_debut": e.date_debut.isoformat(),
+            "date_fin": e.date_fin.isoformat(),
+        }
+        for e in Evenement.objects.order_by("date_debut", "nom")
+    ])
 
 
 @api_view(['GET'])
@@ -292,6 +322,7 @@ def serializer_prono(prono):
     reussi_victoire et reussi_score sont null tant que le match n'est pas fini.
     """
     fini = etat_match(prono.id_match.resultat or {}) == "fini"
+    note = fini and prono.reussi_victoire is not None
     return {
         "id_prono": prono.pk,
         "id_match": prono.id_match_id,
@@ -300,6 +331,7 @@ def serializer_prono(prono):
         "score_joueur_2": prono.score_joueur_2,
         "reussi_victoire": prono.reussi_victoire if fini else None,
         "reussi_score": prono.reussi_score if fini else None,
+        "points": points_du_prono(prono) if note else None,
     }
 
 
@@ -321,7 +353,7 @@ def enregistrer_pronos(utilisateur, donnees):
         match = Match.objects.filter(pk=prono.get("id_match")).first()
         if match is None:
             return Response({"detail": f"Match inconnu : {prono.get('id_match')}"}, status=400)
-        if etat_match(match.resultat or {}) != "prevu":
+        if etat_actuel(match) != "prevu":
             return Response({"detail": f"Match {match.pk} : les pronos sont fermés"}, status=400)
         try:
             score_1 = int(prono["score_joueur_1"])
@@ -330,6 +362,9 @@ def enregistrer_pronos(utilisateur, donnees):
             return Response(
                 {"detail": "score_joueur_1 et score_joueur_2 (entiers) requis"}, status=400
             )
+        # Un vainqueur à 4 sets, et pas d'égalité
+        if min(score_1, score_2) < 0 or score_1 == score_2 or max(score_1, score_2) != SETS_GAGNANTS:
+            return Response({"detail": f"Score impossible : {score_1}-{score_2}"}, status=400)
         matches.append((match, score_1, score_2))
 
     for match, score_1, score_2 in matches:

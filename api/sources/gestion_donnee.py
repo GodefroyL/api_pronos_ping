@@ -37,6 +37,10 @@ def main() -> None:
     elif date_jour.get('date','')[-5:] == "12-20":
         nouvelle_saison()
 
+    # À chaque passage : un évènement peut se terminer en dehors des jours de mise à jour
+    from api.points import calculer_points
+    calculer_points()
+
 
 # Fonction pour récupérer la date
 def recuperer_date():
@@ -64,6 +68,8 @@ def maj_match(evenement) -> None:
 
             # Mise à jour du match dans la base de données
             match_db.resultat = match.get('resultat')
+            if match.get('date_heure_debut'):  # ne pas effacer une heure déjà connue
+                match_db.date_heure_debut = match.get('date_heure_debut')
             match_db.save()
 
         except Match.DoesNotExist:
@@ -74,7 +80,8 @@ def maj_match(evenement) -> None:
                 discipline=match.get('discipline'),
                 joueur_1=match.get('joueur_1'),
                 joueur_2=match.get('joueur_2'),
-                resultat=match.get('resultat')
+                resultat=match.get('resultat'),
+                date_heure_debut=match.get('date_heure_debut')
             )
 
 
