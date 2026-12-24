@@ -215,18 +215,76 @@ def utilisateurs(requete):
     ])
 
 
-@api_view(['GET'])
+def serializer_ligue(ligue):
+    return {
+        "id_ligue": ligue.pk,
+        "nom": ligue.nom,
+        "utilisateurs": list(ligue.utilisateurs.values_list("id", flat=True)),
+    }
+
+
+def creer_ligue(utilisateur, donnees):
+    """Corps: {nom}. Crée la ligue et y ajoute son créateur."""
+    nom = donnees.get("nom") if isinstance(donnees, dict) else None
+    nom = nom.strip() if isinstance(nom, str) else ""
+    longueur_max = Ligue._meta.get_field("nom").max_length
+    if not 3 <= len(nom) <= longueur_max:
+        return Response({"detail": f"Le nom doit faire entre 3 et {longueur_max} caractères"}, status=400)
+    # Un doublon de « Générale » ferait planter get_or_create à l'inscription
+    if nom.lower() == LIGUE_GENERALE.lower() or Ligue.objects.filter(nom__iexact=nom).exists():
+        return Response({"detail": "Ce nom de ligue est déjà pris"}, status=400)
+    ligue = Ligue.objects.create(nom=nom)
+    ajouter_a_ligue(utilisateur, ligue)
+    return Response(serializer_ligue(ligue), status=201)
+
+
+@api_view(['GET', 'POST'])
 def ligues(requete):
-    """Retour: [{id_ligue, nom, utilisateurs: [id_utilisateur, ...]}]
-    Ligues dont l'utilisateur connecté est membre (token requis)."""
+    """Token requis.
+
+    - GET: ligues dont l'utilisateur connecté est membre
+    - POST: crée une ligue (voir creer_ligue)
+    """
+    if requete.method == 'POST':
+        return creer_ligue(requete.user, requete.data)
+    return Response([serializer_ligue(l) for l in Ligue.objects.filter(utilisateurs=requete.user)])
+
+
+@api_view(['GET'])
+def toutes_ligues(requete):
+    """Token requis. Retour: [{id_ligue, nom, nb_membres, membre}]"""
     return Response([
         {
             "id_ligue": ligue.pk,
             "nom": ligue.nom,
-            "utilisateurs": list(ligue.utilisateurs.values_list("id", flat=True)),
+            "nb_membres": len(ligue.utilisateurs.all()),
+            "membre": requete.user in ligue.utilisateurs.all(),
         }
-        for ligue in Ligue.objects.filter(utilisateurs=requete.user)
+        for ligue in Ligue.objects.prefetch_related("utilisateurs").order_by("nom")
     ])
+
+
+@api_view(['POST'])
+def rejoindre_ligue(requete, id_ligue):
+    ligue = Ligue.objects.filter(pk=id_ligue).first()
+    if ligue is None:
+        return Response({"detail": "Ligue inconnue"}, status=404)
+    ajouter_a_ligue(requete.user, ligue)  # sans effet si déjà membre
+    return Response(serializer_ligue(ligue))
+
+
+@api_view(['POST'])
+def quitter_ligue(requete, id_ligue):
+    ligue = Ligue.objects.filter(pk=id_ligue, utilisateurs=requete.user).first()
+    if ligue is None:
+        return Response({"detail": "Tu ne fais pas partie de cette ligue"}, status=404)
+    if ligue.nom == LIGUE_GENERALE:
+        return Response({"detail": "Impossible de quitter la ligue générale"}, status=400)
+    ligue.utilisateurs.remove(requete.user)
+    requete.user.membre_ligue.remove(ligue)
+    if not ligue.utilisateurs.exists():
+        ligue.delete()  # plus aucun membre
+    return Response({"id_ligue": id_ligue})
 
 
 def serializer_prono(prono):

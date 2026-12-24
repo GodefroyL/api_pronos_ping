@@ -11,5 +11,8 @@ urlpatterns = [
     path('matchs', views.matchs, name='matchs'),
     path('utilisateurs', views.utilisateurs, name='utilisateurs'),
     path('ligues', views.ligues, name='ligues'),
+    path('ligues/toutes', views.toutes_ligues, name='toutes_ligues'),
+    path('ligues/<int:id_ligue>/rejoindre', views.rejoindre_ligue, name='rejoindre_ligue'),
+    path('ligues/<int:id_ligue>/quitter', views.quitter_ligue, name='quitter_ligue'),
     path('pronos', views.pronos, name='pronos'),
 ]

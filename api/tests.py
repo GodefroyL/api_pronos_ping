@@ -260,3 +260,40 @@ class PronosTests(TestCase):
 
     def test_ligues_sans_token_refuse(self):
         self.assertEqual(self.client.get('/ligues').status_code, 401)
+
+
+class GestionLiguesTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        self.a = self._inscrire("alice")
+        self.b = self._inscrire("bruno")
+
+    def _inscrire(self, pseudo):
+        r = self.client.post('/auth/inscription/', {
+            "pseudo": pseudo, "mail": f"{pseudo}@example.com",
+            "mdp": "motdepasse_solide_123", "pays": "france",
+        }, format='json')
+        return {"HTTP_AUTHORIZATION": f"Bearer {r.data['token']}"}
+
+    def _post(self, url, qui, corps=None):
+        return self.client.post(url, corps or {}, format='json', **qui)
+
+    def test_creer_rejoindre_quitter(self):
+        r = self._post('/ligues', self.a, {"nom": "  Bureau "})
+        self.assertEqual((r.status_code, r.data["nom"]), (201, "Bureau"))
+        ident = r.data["id_ligue"]
+        self.assertEqual(self._post(f'/ligues/{ident}/rejoindre', self.b).status_code, 200)
+        liste = self.client.get('/ligues/toutes', **self.b).data
+        bureau = next(l for l in liste if l["id_ligue"] == ident)
+        self.assertEqual((bureau["nb_membres"], bureau["membre"]), (2, True))
+        self.assertEqual(self._post(f'/ligues/{ident}/quitter', self.a).status_code, 200)
+        self.assertEqual(self._post(f'/ligues/{ident}/quitter', self.b).status_code, 200)
+        self.assertFalse(Ligue.objects.filter(pk=ident).exists())
+
+    def test_refus(self):
+        self.assertEqual(self._post('/ligues', self.a, {"nom": "générale"}).status_code, 400)
+        self.assertEqual(self._post('/ligues', self.a, {"nom": " "}).status_code, 400)
+        self.assertEqual(self._post('/ligues/999/rejoindre', self.a).status_code, 404)
+        generale = Ligue.objects.get(nom="Générale")
+        self.assertEqual(self._post(f'/ligues/{generale.pk}/quitter', self.a).status_code, 400)
+        self.assertEqual(self.client.post('/ligues', {"nom": "Club"}, format='json').status_code, 401)
