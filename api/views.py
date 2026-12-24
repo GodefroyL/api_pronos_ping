@@ -35,11 +35,34 @@ def reponse_auth(utilisateur, statut=200):
     }, status=statut)
 
 
+LIGUE_GENERALE = "Générale"  # ligue dans laquelle tout nouvel inscrit est ajouté
+
+
+def ajouter_a_ligue(utilisateur, ligue) -> None:
+    """Ajoute l'utilisateur à la ligue des deux côtés de la relation ManyToMany.
+
+    Le modèle déclare deux relations distinctes (Ligue.utilisateurs et
+    Utilisateur.membre_ligue, deux tables jointes) ; les données existantes
+    les remplissent des deux côtés, on les garde donc synchronisées.
+    """
+    ligue.utilisateurs.add(utilisateur)
+    utilisateur.membre_ligue.add(ligue)
+
+
+def ajouter_a_ligue_generale(utilisateur) -> None:
+    """Ajoute l'utilisateur à la ligue générale (créée si elle n'existe pas)."""
+    ligue, _ = Ligue.objects.get_or_create(nom=LIGUE_GENERALE)
+    ajouter_a_ligue(utilisateur, ligue)
+
+
 @api_view(['POST'])
 @authentication_classes([])
 @permission_classes([AllowAny])
 def inscription(requete):
-    """Corps: {pseudo, mail, mdp, pays}. Retour: {token, refresh, utilisateur}."""
+    """Corps: {pseudo, mail, mdp, pays}. Retour: {token, refresh, utilisateur}.
+
+    Tout nouvel inscrit est ajouté automatiquement à la ligue générale.
+    """
     donnees = requete.data
     pseudo = donnees.get('pseudo')
     mail = donnees.get('mail')
@@ -68,6 +91,7 @@ def inscription(requete):
     )
     utilisateur.set_password(mdp)
     utilisateur.save()
+    ajouter_a_ligue_generale(utilisateur)
     return reponse_auth(utilisateur, statut=201)
 
 
@@ -181,7 +205,7 @@ def utilisateurs(requete):
     """Retour: [{id_utilisateur, pseudo, pays, points_victoire, points_score}] (jamais mail ni mdp)."""
     return Response([
         {
-            "id_utilisateur": utilisateur.id,
+            "id_utilisateur": utilisateur.id, # type: ignore
             "pseudo": utilisateur.pseudo,
             "pays": utilisateur.pays,
             "points_victoire": utilisateur.points_victoire,
@@ -207,7 +231,6 @@ def ligues(requete):
 
 def serializer_prono(prono):
     """Format prono attendu par l'application mobile.
-
     reussi_victoire et reussi_score sont null tant que le match n'est pas fini.
     """
     fini = etat_match(prono.id_match.resultat or {}) == "fini"
