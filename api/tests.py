@@ -349,3 +349,36 @@ class EvenementsEtPointsTests(TestCase):
         recu = client.get('/matchs').data[0]
         self.assertEqual(recu["resultat"]["etat"], "en cours")
         self.assertIsNotNone(recu["date_heure_debut"])
+
+
+class CompteTests(TestCase):
+    def setUp(self):
+        self.client = APIClient()
+        reponse = self.client.post('/auth/inscription/', {
+            "pseudo": "arnaud", "mail": "arnaud@example.com",
+            "mdp": "motdepasse_solide_123", "pays": "france",
+        }, format='json')
+        self.tokens = reponse.data
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {self.tokens['token']}")
+
+    def test_modification_du_compte(self):
+        reponse = self.client.post('/utilisateur', {"pseudo": "nono", "pays": "japon"}, format='json')
+        self.assertEqual(reponse.status_code, 200)
+        self.assertEqual(self.client.get('/utilisateur').data["pseudo"], "nono")
+        self.assertEqual(reponse.data["mail"], "arnaud@example.com")
+
+    def test_pseudo_et_mail_pris_ou_invalides(self):
+        Utilisateur.objects.create_user("paul", "paul@example.com", "x", pays="france")
+        for corps in ({"pseudo": "paul"}, {"mail": "PAUL@example.com"}, {"mail": "abc"}, {"pseudo": " "}):
+            self.assertEqual(self.client.post('/utilisateur', corps, format='json').status_code, 400, corps)
+
+    def test_changement_de_mot_de_passe(self):
+        url = '/utilisateur/mot-de-passe'
+        faux = self.client.post(url, {"ancien_mdp": "faux", "nouveau_mdp": "autre_mdp_solide_456"}, format='json')
+        self.assertEqual(faux.status_code, 400)
+        reponse = self.client.post(url, {"ancien_mdp": "motdepasse_solide_123",
+                                         "nouveau_mdp": "autre_mdp_solide_456"}, format='json')
+        self.assertEqual(reponse.status_code, 200)
+        self.assertEqual(self.client.get('/utilisateur').status_code, 401)  # ancien token refusé
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {reponse.data['token']}")
+        self.assertEqual(self.client.get('/utilisateur').status_code, 200)

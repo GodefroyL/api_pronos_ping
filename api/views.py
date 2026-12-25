@@ -1,4 +1,5 @@
 from django.core.exceptions import ValidationError
+from django.core.validators import validate_email
 from django.utils import timezone
 from django.contrib.auth.password_validation import validate_password
 from rest_framework.response import Response
@@ -115,6 +116,65 @@ def connexion(requete):
         return Response({"detail": "Identifiant ou mot de passe incorrect"}, status=401)
 
     return reponse_auth(utilisateur)
+
+
+def modifier_utilisateur(utilisateur, donnees):
+    """Corps: {pseudo, mail, pays} (les champs absents ne changent pas). Retour: l'utilisateur."""
+    if not isinstance(donnees, dict):
+        return Response({"detail": "Corps attendu : {pseudo, mail, pays}"}, status=400)
+
+    for champ, libelle in (("pseudo", "Pseudo"), ("mail", "Mail"), ("pays", "Pays")):
+        if champ not in donnees:
+            continue
+        valeur = donnees[champ].strip() if isinstance(donnees[champ], str) else ""
+        longueur_max = Utilisateur._meta.get_field(champ).max_length
+        if not 0 < len(valeur) <= longueur_max:
+            return Response({"detail": f"{libelle} : entre 1 et {longueur_max} caractères"}, status=400)
+        setattr(utilisateur, champ, valeur)
+
+    autres = Utilisateur.objects.exclude(pk=utilisateur.pk)
+    if autres.filter(pseudo=utilisateur.pseudo).exists():
+        return Response({"detail": "Pseudo déjà utilisé"}, status=400)
+    if "mail" in donnees:
+        try:
+            validate_email(utilisateur.mail)
+        except ValidationError:
+            return Response({"detail": "Adresse mail non valide"}, status=400)
+        if autres.filter(mail__iexact=utilisateur.mail).exists():
+            return Response({"detail": "Mail déjà utilisé"}, status=400)
+
+    utilisateur.save(update_fields=["pseudo", "mail", "pays"])
+    return Response(serializer_utilisateur(utilisateur))
+
+
+@api_view(['GET', 'POST'])
+def utilisateur_connecte(requete):
+    """Token requis. GET: le compte connecté. POST: le modifie (voir modifier_utilisateur)."""
+    if requete.method == 'POST':
+        return modifier_utilisateur(requete.user, requete.data)
+    return Response(serializer_utilisateur(requete.user))
+
+
+@api_view(['POST'])
+def changer_mot_de_passe(requete):
+    """Token requis. Corps: {ancien_mdp, nouveau_mdp}. Retour: {token, refresh, utilisateur}.
+
+    Les tokens émis avant le changement ne sont plus valables (CHECK_REVOKE_TOKEN).
+    """
+    ancien = requete.data.get("ancien_mdp")
+    nouveau = requete.data.get("nouveau_mdp")
+    if not isinstance(ancien, str) or not isinstance(nouveau, str) or not ancien or not nouveau:
+        return Response({"detail": "Champs requis : ancien_mdp, nouveau_mdp"}, status=400)
+    # 400 et non 401 : l'application ne doit pas croire la session expirée
+    if not requete.user.check_password(ancien):
+        return Response({"detail": "Mot de passe actuel incorrect"}, status=400)
+    try:
+        validate_password(nouveau, user=requete.user)
+    except ValidationError as erreur:
+        return Response({"detail": "; ".join(erreur.messages)}, status=400)
+    requete.user.set_password(nouveau)
+    requete.user.save(update_fields=["password"])
+    return reponse_auth(requete.user)
 
 
 class RafraichirTokenView(TokenRefreshView):
