@@ -8,6 +8,7 @@ from rest_framework.permissions import AllowAny
 from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenRefreshView
 
+from api.fermeture import fermeture_pronos
 from api.models import Evenement, Ligue, Match, Prono, Utilisateur
 from api.points import SETS_GAGNANTS, points_du_prono
 
@@ -210,6 +211,11 @@ def etat_actuel(match):
     return etat
 
 
+def pronos_ouverts(match) -> bool:
+    fermeture = fermeture_pronos(match)
+    return etat_actuel(match) == "prevu" and (fermeture is None or timezone.now() < fermeture)
+
+
 def index_joueurs():
     """Joueurs distincts présents dans les matchs, avec un identifiant stable
     (numéro d'ordre après tri par nom puis pays).
@@ -240,6 +246,7 @@ def joueurs(requete):
 def serializer_match(match, index_joueurs):
     """Format match attendu par l'application mobile."""
     resultat = match.resultat or {}
+    fermeture = fermeture_pronos(match)
     return {
         "id_match": match.pk,
         "championnat": match.id_evenement.nom,
@@ -250,6 +257,8 @@ def serializer_match(match, index_joueurs):
         "id_joueur_1": index_joueurs.get((match.joueur_1.get("nom"), match.joueur_1.get("pays"))),
         "id_joueur_2": index_joueurs.get((match.joueur_2.get("nom"), match.joueur_2.get("pays"))),
         "date_heure_debut": match.date_heure_debut.isoformat() if match.date_heure_debut else None,
+        "fermeture_pronos": fermeture.isoformat() if fermeture else None,
+        "pronos_ouverts": pronos_ouverts(match),
         "resultat": {
             "1": resultat.get("joueur_1"),
             "2": resultat.get("joueur_2"),
@@ -413,7 +422,7 @@ def enregistrer_pronos(utilisateur, donnees):
         match = Match.objects.filter(pk=prono.get("id_match")).first()
         if match is None:
             return Response({"detail": f"Match inconnu : {prono.get('id_match')}"}, status=400)
-        if etat_actuel(match) != "prevu":
+        if not pronos_ouverts(match):
             return Response({"detail": f"Match {match.pk} : les pronos sont fermés"}, status=400)
         try:
             score_1 = int(prono["score_joueur_1"])

@@ -9,7 +9,9 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.db.models import Q
+from django.utils import timezone
 
+from api.heures_test import renseigner
 from api.models import Evenement, Ligue, Match, Prono, Utilisateur
 
 
@@ -273,6 +275,8 @@ class Command(BaseCommand):
         Match.objects.bulk_create(nouveaux_matchs)
         if matchs_a_maj:
             Match.objects.bulk_update(matchs_a_maj, ("resultat",))
+        # à chaque import : heures recalées sur la date du jour
+        renseigner(list(matchs_db.values()), timezone.now())
 
         pronos_existants = Prono.objects.filter(
             id_match__in=matchs_db.values(),

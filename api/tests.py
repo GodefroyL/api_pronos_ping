@@ -1,5 +1,9 @@
 import datetime
 
+from api.fermeture import PARIS, fermeture_pronos
+from api.heures_test import renseigner
+import datetime
+
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -186,7 +190,7 @@ class PronosTests(TestCase):
         self.id_utilisateur = reponse.data["utilisateur"]["id_utilisateur"]
         self.evenement = Evenement.objects.create(
             id="ev_test", nom="Coupe du monde",
-            date_debut="2026-04-01", date_fin="2026-04-05",
+            date_debut="2099-04-01", date_fin="2099-04-05",
         )
         self.match_prevu = Match.objects.create(
             id_evenement=self.evenement, tour="semi_final", discipline="MS",
@@ -382,3 +386,32 @@ class CompteTests(TestCase):
         self.assertEqual(self.client.get('/utilisateur').status_code, 401)  # ancien token refusé
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {reponse.data['token']}")
         self.assertEqual(self.client.get('/utilisateur').status_code, 200)
+
+
+class FermeturePronosTests(TestCase):
+    def setUp(self):
+        # évènement qui se termine le dimanche 27 décembre 2026
+        self.evenement = Evenement.objects.create(
+            id="test-fermeture", nom="Test", date_debut=datetime.date(2026, 12, 23), date_fin=datetime.date(2026, 12, 27))
+
+    def match(self, tour, debut=None):
+        return Match.objects.create(
+            id_evenement=self.evenement, tour=tour, discipline="MS", date_heure_debut=debut,
+            joueur_1={"nom": "A"}, joueur_2={"nom": "B"}, resultat={})
+
+    def test_echeances_sans_heure(self):
+        attendu = {"quarter_final": "2026-12-26T00:00:00+01:00",
+                   "1/2 finale": "2026-12-27T00:00:00+01:00",
+                   "final": "2026-12-27T12:00:00+01:00"}
+        for tour, date in attendu.items():
+            self.assertEqual(fermeture_pronos(self.match(tour)).isoformat(), date, tour)
+
+    def test_heure_connue_prioritaire(self):
+        debut = datetime.datetime(2026, 12, 27, 15, tzinfo=datetime.timezone.utc)
+        self.assertEqual(fermeture_pronos(self.match("final", debut)), debut)
+
+    def test_heures_de_test(self):
+        match = self.match("quarter_final")
+        renseigner([match], datetime.datetime(2026, 12, 26, 21, tzinfo=datetime.timezone.utc))
+        match.refresh_from_db()
+        self.assertEqual(match.date_heure_debut.astimezone(PARIS).isoformat(), "2027-01-02T14:00:00+01:00")
