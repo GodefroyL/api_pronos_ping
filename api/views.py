@@ -456,6 +456,28 @@ def enregistrer_pronos(utilisateur, donnees):
     return Response([serializer_prono(prono) for prono in pronos], status=201)
 
 
+@api_view(['GET'])
+def pronos_joueur(requete, id_utilisateur):
+    """Token requis. Retour: [{match, prono}] d'un joueur, du match le plus récent au plus ancien.
+
+    Seuls les matchs dont les pronos sont fermés sont renvoyés.
+    """
+    if not Utilisateur.objects.filter(pk=id_utilisateur).exists():
+        return Response({"detail": "Joueur inconnu"}, status=404)
+    _, index = index_joueurs()
+    liste = (
+        Prono.objects.filter(id_utilisateur=id_utilisateur)
+        .exclude(id_match__tour='round_of_16')
+        .select_related('id_match__id_evenement')
+        .order_by('-id_match__id_evenement__date_debut',
+                  '-id_match__date_heure_debut', '-id_match_id')
+    )
+    return Response([
+        {"match": serializer_match(p.id_match, index), "prono": serializer_prono(p)}
+        for p in liste if not pronos_ouverts(p.id_match)
+    ])
+
+
 @api_view(['GET', 'POST'])
 def pronos(requete):
     """Token requis.

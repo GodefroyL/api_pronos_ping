@@ -415,3 +415,25 @@ class FermeturePronosTests(TestCase):
         renseigner([match], datetime.datetime(2026, 12, 26, 21, tzinfo=datetime.timezone.utc))
         match.refresh_from_db()
         self.assertEqual(match.date_heure_debut.astimezone(PARIS).isoformat(), "2027-01-02T14:00:00+01:00")
+
+
+class PronosJoueurTests(TestCase):
+    def test_seuls_les_matchs_fermes_sont_visibles(self):
+        jour = timezone.now().date()
+        ev = Evenement.objects.create(id="t", nom="T", date_debut=jour, date_fin=jour)
+        lecteur = Utilisateur.objects.create(pseudo="a", mail="a@x.fr", pays="france")
+        joueur = Utilisateur.objects.create(pseudo="b", mail="b@x.fr", pays="france")
+        ids = {}
+        for nom, delta in (("ouvert", 2), ("ferme", -2)):
+            m = Match.objects.create(
+                id_evenement=ev, tour="final", discipline="MS", resultat={},
+                joueur_1={"nom": "x"}, joueur_2={"nom": "y"},
+                date_heure_debut=timezone.now() + datetime.timedelta(hours=delta))
+            Prono.objects.create(id_match=m, id_utilisateur=joueur, score_joueur_1=4, score_joueur_2=1)
+            ids[nom] = m.pk
+        client = APIClient()
+        url = f"/utilisateurs/{joueur.pk}/pronos"
+        self.assertEqual(client.get(url).status_code, 401)
+        client.force_authenticate(lecteur)
+        self.assertEqual([l["match"]["id_match"] for l in client.get(url).data], [ids["ferme"]])
+        self.assertEqual(client.get("/utilisateurs/9999/pronos").status_code, 404)
