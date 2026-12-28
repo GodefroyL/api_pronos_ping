@@ -436,4 +436,5 @@ class PronosJoueurTests(TestCase):
         self.assertEqual(client.get(url).status_code, 401)
         client.force_authenticate(lecteur)
         self.assertEqual([l["match"]["id_match"] for l in client.get(url).data], [ids["ferme"]])
+        self.assertEqual(client.get(url).data[0]["evenement"]["id_evenement"], "t")
         self.assertEqual(client.get("/utilisateurs/9999/pronos").status_code, 404)

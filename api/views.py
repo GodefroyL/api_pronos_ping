@@ -473,7 +473,15 @@ def pronos_joueur(requete, id_utilisateur):
                   '-id_match__date_heure_debut', '-id_match_id')
     )
     return Response([
-        {"match": serializer_match(p.id_match, index), "prono": serializer_prono(p)}
+        {
+            "match": serializer_match(p.id_match, index),
+            "prono": serializer_prono(p),
+            "evenement": {
+                "id_evenement": p.id_match.id_evenement.pk,
+                "nom": p.id_match.id_evenement.nom,
+                "date_debut": p.id_match.id_evenement.date_debut.isoformat(),
+            },
+        }
         for p in liste if not pronos_ouverts(p.id_match)
     ])
 
