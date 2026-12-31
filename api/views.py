@@ -10,7 +10,7 @@ from rest_framework_simplejwt.views import TokenRefreshView
 
 from api.fermeture import fermeture_pronos
 from api.models import Evenement, Ligue, Match, Prono, Utilisateur
-from api.points import SETS_GAGNANTS, points_du_prono
+from api.points import SETS_GAGNANTS, points_du_prono, points_ligue
 
 
 def serializer_utilisateur(utilisateur):
@@ -319,6 +319,8 @@ def serializer_ligue(ligue):
         "id_ligue": ligue.pk,
         "nom": ligue.nom,
         "utilisateurs": list(ligue.utilisateurs.values_list("id", flat=True)),
+        # La ligue générale garde les totaux de la saison (GET /utilisateurs)
+        "points": None if ligue.nom == LIGUE_GENERALE else points_ligue(ligue),
     }
 
 
@@ -332,7 +334,7 @@ def creer_ligue(utilisateur, donnees):
     # Un doublon de « Générale » ferait planter get_or_create à l'inscription
     if nom.lower() == LIGUE_GENERALE.lower() or Ligue.objects.filter(nom__iexact=nom).exists():
         return Response({"detail": "Ce nom de ligue est déjà pris"}, status=400)
-    ligue = Ligue.objects.create(nom=nom)
+    ligue = Ligue.objects.create(nom=nom, date_creation=timezone.now())
     ajouter_a_ligue(utilisateur, ligue)
     return Response(serializer_ligue(ligue), status=201)
 

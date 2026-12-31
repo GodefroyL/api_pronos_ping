@@ -3,6 +3,7 @@
 from django.db import transaction
 from django.db.models import F
 
+from api.fermeture import PARIS, fermeture_pronos
 from api.models import Prono, Utilisateur
 
 POINTS_VAINQUEUR = 1     # bon vainqueur
@@ -31,6 +32,40 @@ def points_du_score(prono) -> int:
 
 def points_du_prono(prono) -> int:
     return POINTS_VAINQUEUR * bool(prono.reussi_victoire) + points_du_score(prono)
+
+
+def joue_depuis(match, date) -> bool:
+    """Match commencé à partir de `date`.
+
+    Heure inconnue : l'échéance des pronos du tour en tient lieu, sinon la fin de l'évènement.
+    """
+    debut = fermeture_pronos(match)
+    if debut is None:
+        return match.id_evenement.date_fin >= date.astimezone(PARIS).date()
+    return debut >= date
+
+
+def points_ligue(ligue) -> list:
+    """Points des membres sur les matchs commencés depuis la création de la ligue.
+
+    Retour: [{id_utilisateur, points_victoire, points_score}], un élément par membre.
+    """
+    totaux = {
+        id_membre: {"id_utilisateur": id_membre, "points_victoire": 0, "points_score": 0}
+        for id_membre in ligue.utilisateurs.values_list("id", flat=True)
+    }
+    pronos = Prono.objects.filter(
+        id_utilisateur__in=totaux, reussi_victoire__isnull=False
+    ).select_related("id_match")
+    if ligue.date_creation:
+        pronos = pronos.select_related("id_match__id_evenement")
+    for prono in pronos:
+        if ligue.date_creation and not joue_depuis(prono.id_match, ligue.date_creation):
+            continue
+        total = totaux[prono.id_utilisateur_id]
+        total["points_victoire"] += POINTS_VAINQUEUR * prono.reussi_victoire
+        total["points_score"] += points_du_score(prono)
+    return list(totaux.values())
 
 
 @transaction.atomic

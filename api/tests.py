@@ -9,7 +9,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from api.models import Evenement, Ligue, Match, Prono, Utilisateur
-from api.points import calculer_points
+from api.points import calculer_points, points_ligue
 
 
 class InscriptionTests(TestCase):
@@ -264,7 +264,9 @@ class PronosTests(TestCase):
         self.assertEqual(reponse.status_code, 200)
         # La ligue Générale, ajoutée à l'inscription, est aussi présente
         self.assertIn(
-            {"id_ligue": ligue.pk, "nom": "Bureau", "utilisateurs": [utilisateur.id]}, reponse.data
+            {"id_ligue": ligue.pk, "nom": "Bureau", "utilisateurs": [utilisateur.id],
+             "points": [{"id_utilisateur": utilisateur.id, "points_victoire": 0, "points_score": 0}]},
+            reponse.data
         )
 
     def test_ligues_sans_token_refuse(self):
@@ -336,6 +338,19 @@ class EvenementsEtPointsTests(TestCase):
         self.assertEqual(calculer_points(), 0)
         self.utilisateur.refresh_from_db()
         self.assertEqual((self.utilisateur.points_victoire, self.utilisateur.points_score), (3, 4))
+
+    def test_points_ligue_depuis_sa_creation(self):
+        match = self._prono((4, 2)).id_match
+        match.date_heure_debut = datetime.datetime(2026, 4, 3, 14, tzinfo=datetime.timezone.utc)
+        match.save()
+        calculer_points()
+        ligue = Ligue.objects.create(nom="Bureau")
+        ligue.utilisateurs.add(self.utilisateur)
+        # sans date, créée avant le match, puis après son début (évènement encore en cours)
+        for heure, attendu in ((None, (1, 3)), (13, (1, 3)), (15, (0, 0))):
+            ligue.date_creation = heure and match.date_heure_debut.replace(hour=heure)
+            total = points_ligue(ligue)[0]
+            self.assertEqual((total["points_victoire"], total["points_score"]), attendu)
 
     def test_score_partiel_non_note(self):
         self._prono((3, 1))

@@ -63,6 +63,8 @@ class Prono(models.Model):
 class Ligue(models.Model):
     nom = models.CharField(max_length=100)
     utilisateurs = models.ManyToManyField('Utilisateur')
+    # Vide (ligue générale, ligues déjà existantes) : toute la saison compte
+    date_creation = models.DateTimeField(null=True, blank=True)
 
 class Evenement(models.Model):
     id = models.CharField(max_length=20, primary_key=True)
